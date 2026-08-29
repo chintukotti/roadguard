@@ -1,0 +1,7 @@
+# ROADGUARD — Phase 2 backend dependencies
+# Install AFTER your venv already has torch + ultralytics:
+#   pip install -r requirements.txt
+
+fastapi>=0.110
+uvicorn[standard]>=0.29
+python-multipart>=0.0.9

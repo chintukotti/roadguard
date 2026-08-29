@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ROADGUARD — Test Detection</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: #0f172a; color: #e2e8f0; min-height: 100vh;
+    display: flex; align-items: center; justify-content: center; padding: 24px;
+  }
+  .card {
+    background: #1e293b; border-radius: 16px; padding: 32px;
+    max-width: 560px; width: 100%; box-shadow: 0 20px 60px rgba(0,0,0,.4);
+  }
+  h1 { margin: 0 0 4px; font-size: 24px; color: #f8fafc; }
+  .sub { margin: 0 0 24px; color: #94a3b8; font-size: 14px; }
+  #drop {
+    border: 2px dashed #475569; border-radius: 12px; padding: 40px 20px;
+    text-align: center; cursor: pointer; transition: .15s; color: #94a3b8;
+  }
+  #drop:hover, #drop.drag { border-color: #38bdf8; color: #bae6fd; background: #0b1220; }
+  #drop img { max-width: 100%; max-height: 260px; border-radius: 8px; margin-top: 12px; }
+  #btn {
+    margin-top: 16px; width: 100%; padding: 12px; border: 0; border-radius: 10px;
+    background: #0ea5e9; color: white; font-size: 15px; font-weight: 600; cursor: pointer;
+  }
+  #btn:disabled { background: #334155; cursor: not-allowed; }
+  #status { margin-top: 16px; font-size: 14px; color: #94a3b8; min-height: 20px; }
+  .result { margin-top: 16px; }
+  .det {
+    background: #0b1220; border: 1px solid #334155; border-radius: 10px;
+    padding: 12px 16px; margin-bottom: 10px;
+  }
+  .det .top { display: flex; justify-content: space-between; align-items: center; }
+  .cls { font-weight: 700; text-transform: capitalize; font-size: 16px; color: #f8fafc; }
+  .badge { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+  .CRITICAL { background: #7f1d1d; color: #fecaca; }
+  .HIGH     { background: #7c2d12; color: #fed7aa; }
+  .MEDIUM   { background: #713f12; color: #fef08a; }
+  .LOW      { background: #14532d; color: #bbf7d0; }
+  .meta { color: #94a3b8; font-size: 13px; margin-top: 6px; }
+  .score { font-size: 14px; font-weight: 700; color: #38bdf8; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>🚧 ROADGUARD</h1>
+  <p class="sub">Drop a road photo to test the detection + severity model</p>
+
+  <div id="drop">
+    Click or drop an image here
+    <img id="preview" style="display:none" alt="preview">
+  </div>
+
+  <input type="file" id="file" accept="image/*" style="display:none">
+
+  <button id="btn" disabled>Detect Damage</button>
+  <div id="status"></div>
+  <div class="result" id="result"></div>
+</div>
+
+<script>
+  const drop = document.getElementById('drop');
+  const fileInput = document.getElementById('file');
+  const preview = document.getElementById('preview');
+  const btn = document.getElementById('btn');
+  const statusEl = document.getElementById('status');
+  const resultEl = document.getElementById('result');
+  let selectedFile = null;
+
+  drop.addEventListener('click', () => fileInput.click());
+  drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('drag'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('drag'));
+  drop.addEventListener('drop', e => {
+    e.preventDefault(); drop.classList.remove('drag');
+    if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+  });
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files.length) handleFile(fileInput.files[0]);
+  });
+
+  function handleFile(f) {
+    selectedFile = f;
+    preview.src = URL.createObjectURL(f);
+    preview.style.display = 'block';
+    btn.disabled = false;
+    resultEl.innerHTML = '';
+  }
+
+  btn.addEventListener('click', async () => {
+    if (!selectedFile) return;
+    btn.disabled = true;
+    statusEl.textContent = 'Detecting...';
+    const fd = new FormData();
+    fd.append('file', selectedFile);
+    try {
+      const res = await fetch('/predict', { method: 'POST', body: fd });
+      const data = await res.json();
+      statusEl.textContent = '';
+      render(data);
+    } catch (err) {
+      statusEl.textContent = 'Error: ' + err.message;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  function render(data) {
+    resultEl.innerHTML = '';
+    if (!data.detections || data.detections.length === 0) {
+      resultEl.innerHTML = '<div class="det"><span class="cls">No damage detected</span></div>';
+      return;
+    }
+    for (const d of data.detections) {
+      const s = d.severity;
+      const div = document.createElement('div');
+      div.className = 'det';
+      div.innerHTML = `
+        <div class="top">
+          <span class="cls">${d.class}</span>
+          <span class="badge ${s.label}">${s.label}</span>
+        </div>
+        <div class="meta">
+          Confidence: ${(d.confidence * 100).toFixed(0)}% &nbsp;·&nbsp;
+          Severity: <span class="score">${s.score}/100</span>
+        </div>
+      `;
+      resultEl.appendChild(div);
+    }
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ROADGUARD — Municipal Dashboard</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0b1220;
+    --card: #111c2e;
+    --card-alt: #16233a;
+    --border: #22304a;
+    --text: #f1f5f9;
+    --muted: #8aa0bd;
+    --accent: #38bdf8;
+    --accent-dark: #0ea5e9;
+    --danger: #f87171;
+    --success: #34d399;
+    --warning: #fbbf24;
+  }
+  body {
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+  }
+
+  /* ---------- Login ---------- */
+  #login {
+    display: flex; align-items: center; justify-content: center; min-height: 100vh;
+  }
+  .login-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 20px;
+    padding: 36px; width: 100%; max-width: 380px; text-align: center;
+  }
+  .login-card .logo { font-size: 40px; }
+  .login-card h1 { font-size: 26px; margin-top: 10px; }
+  .login-card p { color: var(--muted); font-size: 14px; margin: 6px 0 22px; }
+  .login-card input {
+    width: 100%; background: var(--card-alt); border: 1px solid var(--border);
+    border-radius: 12px; padding: 14px; color: var(--text); font-size: 15px; margin-bottom: 12px;
+  }
+  .login-card button {
+    width: 100%; background: var(--accent-dark); border: 0; border-radius: 12px;
+    padding: 15px; color: #fff; font-weight: 700; font-size: 15px; cursor: pointer;
+  }
+  .login-card button:disabled { background: var(--border); cursor: not-allowed; }
+  .err { color: var(--danger); font-size: 13px; margin-top: 12px; min-height: 18px; }
+
+  /* ---------- App ---------- */
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 24px; background: var(--card); border-bottom: 1px solid var(--border);
+  }
+  header .brand { display: flex; align-items: center; gap: 10px; }
+  header .brand .lg { font-size: 26px; }
+  header .brand h1 { font-size: 20px; }
+  header .brand span { color: var(--muted); font-size: 12px; }
+  header .right { display: flex; align-items: center; gap: 14px; }
+  header .right .admin-email { color: var(--muted); font-size: 13px; }
+  header .right button {
+    background: transparent; border: 1px solid var(--border); color: var(--danger);
+    border-radius: 8px; padding: 8px 14px; cursor: pointer; font-weight: 600;
+  }
+
+  .wrap { padding: 24px; }
+
+  /* Stats */
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; margin-bottom: 22px; }
+  .stat {
+    background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px;
+  }
+  .stat .num { font-size: 28px; font-weight: 800; }
+  .stat .lbl { color: var(--muted); font-size: 13px; margin-top: 4px; }
+
+  .layout { display: grid; grid-template-columns: 380px 1fr; gap: 18px; align-items: start; }
+
+  #map { height: 460px; border-radius: 14px; border: 1px solid var(--border); z-index: 0; }
+
+  .table-wrap {
+    background: var(--card); border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
+  }
+  .table-head {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 16px 18px; border-bottom: 1px solid var(--border);
+  }
+  .table-head h2 { font-size: 16px; }
+  .table-head .count { color: var(--muted); font-size: 13px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th {
+    text-align: left; color: var(--muted); font-size: 11px; text-transform: uppercase;
+    letter-spacing: .5px; padding: 12px 14px; border-bottom: 1px solid var(--border);
+  }
+  td { padding: 12px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  tr:last-child td { border-bottom: 0; }
+  tr:hover td { background: var(--card-alt); }
+
+  .thumbs { display: flex; gap: 6px; }
+  .thumb {
+    width: 46px; height: 46px; border-radius: 8px; object-fit: cover; cursor: pointer;
+    border: 1px solid var(--border); background: var(--card-alt);
+  }
+  .thumb-label { display: inline-block; font-size: 10px; color: var(--muted); text-align: center; width: 46px; }
+
+  .place { font-weight: 600; max-width: 240px; }
+  .place small { display: block; color: var(--muted); font-weight: 400; margin-top: 2px; }
+
+  .badge { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; white-space: nowrap; }
+  .CRITICAL { background: #3f1212; color: #f87171; }
+  .HIGH { background: #3b1a12; color: #fb923c; }
+  .MEDIUM { background: #3a2a0f; color: #facc15; }
+  .LOW { background: #123524; color: #4ade80; }
+  .MANUAL { background: #1e293b; color: #94a3b8; }
+
+  .damage-pct { font-weight: 800; color: var(--accent); }
+  .reports-n { text-align: center; font-weight: 700; }
+
+  .status-pill { font-size: 11px; color: var(--muted); background: var(--card-alt); padding: 3px 9px; border-radius: 999px; }
+  .status-resolved { color: var(--success); }
+  .status-dismissed { color: var(--danger); }
+
+  .actions { display: flex; gap: 6px; }
+  .act-btn {
+    border: 0; border-radius: 8px; padding: 7px 12px; font-size: 12px;
+    font-weight: 700; cursor: pointer; color: #fff;
+  }
+  .act-resolve { background: #15803d; }
+  .act-resolve:hover { background: #16a34a; }
+  .act-dismiss { background: #b91c1c; }
+  .act-dismiss:hover { background: #dc2626; }
+  .act-btn:disabled { opacity: .4; cursor: not-allowed; }
+
+  /* Fullscreen modal */
+  #modal {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,.88); z-index: 9999;
+    align-items: center; justify-content: center; flex-direction: column; padding: 30px;
+  }
+  #modal.open { display: flex; }
+  #modal .close {
+    position: absolute; top: 20px; right: 24px; background: var(--card); border: 1px solid var(--border);
+    color: #fff; width: 40px; height: 40px; border-radius: 50%; font-size: 20px; cursor: pointer;
+  }
+  #modal .pair { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; justify-content: center; }
+  #modal .fig { text-align: center; }
+  #modal img { max-width: 46vw; max-height: 70vh; border-radius: 12px; border: 1px solid var(--border); }
+  #modal .cap { color: var(--muted); margin-top: 8px; font-size: 13px; }
+  #modal .meta { color: #fff; font-size: 15px; margin-bottom: 18px; font-weight: 600; }
+
+  @media (max-width: 1000px) { .layout { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<!-- ============ LOGIN ============ -->
+<div id="login">
+  <div class="login-card">
+    <div class="logo">🏛️</div>
+    <h1>ROADGUARD</h1>
+    <p>Municipal Authority Dashboard</p>
+    <input id="email" type="email" placeholder="Admin email" autocomplete="username">
+    <input id="password" type="password" placeholder="Password" autocomplete="current-password">
+    <button id="loginBtn" onclick="doLogin()">Login</button>
+    <div class="err" id="loginErr"></div>
+  </div>
+</div>
+
+<!-- ============ DASHBOARD ============ -->
+<div id="app" style="display:none">
+  <header>
+    <div class="brand">
+      <span class="lg">🏛️</span>
+      <div>
+        <h1>ROADGUARD</h1>
+        <span>Municipal Dashboard</span>
+      </div>
+    </div>
+    <div class="right">
+      <span class="admin-email" id="adminEmail"></span>
+      <button onclick="logout()">Logout</button>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <div class="stats">
+      <div class="stat"><div class="num" id="statTotal">0</div><div class="lbl">Total Reports</div></div>
+      <div class="stat"><div class="num" id="statOpen">0</div><div class="lbl">Open / Pending</div></div>
+      <div class="stat"><div class="num" id="statCritical" style="color:var(--danger)">0</div><div class="lbl">Critical / High</div></div>
+      <div class="stat"><div class="num" id="statResolved" style="color:var(--success)">0</div><div class="lbl">Resolved</div></div>
+    </div>
+
+    <div class="layout">
+      <div id="map"></div>
+
+      <div class="table-wrap">
+        <div class="table-head">
+          <h2>Road Damage Reports</h2>
+          <span class="count" id="tableCount"></span>
+        </div>
+        <div style="overflow-x:auto">
+          <table>
+            <thead>
+              <tr>
+                <th>Location</th>
+                <th>Reporter</th>
+                <th>Images</th>
+                <th>Damage %</th>
+                <th>Severity</th>
+                <th>Reports</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ FULLSCREEN MODAL ============ -->
+<div id="modal" onclick="closeModal()">
+  <button class="close" onclick="closeModal()">✕</button>
+  <div class="meta" id="modalMeta"></div>
+  <div class="pair">
+    <div class="fig">
+      <img id="modalOriginal" alt="Original">
+      <div class="cap">📷 Original</div>
+    </div>
+    <div class="fig" id="modalPredFig">
+      <img id="modalPredicted" alt="Predicted">
+      <div class="cap">🤖 Predicted</div>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/dist/umd/supabase.min.js"></script>
+<script>
+// ===========================================================================
+let supabase = null;
+let map = null;
+let markersLayer = null;
+let reports = [];
+
+// ===========================================================================
+// ONLY this email is allowed to access the dashboard.
+// Change it to match the admin user you created in Supabase.
+// ===========================================================================
+const ADMIN_EMAIL = "admin@roadguard.com";
+
+// ---------- Severity escalation ----------
+// Base severity (damage %) increases by 10 points per additional report,
+// so a heavily-reported pothole escalates in priority.
+function escalatedScore(report) {
+  const base = report.severity_score ?? 0;
+  const bump = (report.report_count ?? 1) - 1;
+  return Math.min(100, Math.round(base + bump * 10));
+}
+function severityLabel(score) {
+  if (score >= 70) return "CRITICAL";
+  if (score >= 50) return "HIGH";
+  if (score >= 30) return "MEDIUM";
+  return "LOW";
+}
+
+const SEV_COLOR = {
+  CRITICAL: "#f87171",
+  HIGH: "#fb923c",
+  MEDIUM: "#facc15",
+  LOW: "#4ade80",
+};
+
+// ---------- Init ----------
+async function init() {
+  // get supabase creds from the Node backend
+  const envRes = await fetch("/api/env");
+  const env = await envRes.json();
+  supabase = window.supabase.createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY);
+
+  // restore existing session
+  const { data } = await supabase.auth.getSession();
+  if (data.session) {
+    if (isAllowedAdmin(data.session.user)) {
+      showApp(data.session.user);
+    } else {
+      await supabase.auth.signOut();
+      document.getElementById("loginErr").textContent =
+        "Access denied: this account is not authorized for the dashboard.";
+    }
+  }
+
+  map = L.map("map").setView([17.7, 83.3], 12);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    attribution: "© OpenStreetMap",
+  }).addTo(map);
+  markersLayer = L.layerGroup().addTo(map);
+}
+
+async function doLogin() {
+  const email = document.getElementById("email").value.trim();
+  const password = document.getElementById("password").value;
+  const errEl = document.getElementById("loginErr");
+  errEl.textContent = "";
+  if (!email || !password) { errEl.textContent = "Enter email and password."; return; }
+
+  const btn = document.getElementById("loginBtn");
+  btn.disabled = true;
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  btn.disabled = false;
+  if (error) { errEl.textContent = error.message; return; }
+
+  // Enforce admin-only access
+  if (!isAllowedAdmin(data.user)) {
+    await supabase.auth.signOut();
+    errEl.textContent = "Access denied: this account is not authorized for the dashboard.";
+    return;
+  }
+
+  showApp(data.user);
+}
+
+function isAllowedAdmin(user) {
+  return user && user.email && user.email.toLowerCase() === ADMIN_EMAIL.toLowerCase();
+}
+
+async function logout() {
+  await supabase.auth.signOut();
+  location.reload();
+}
+
+function showApp(user) {
+  document.getElementById("login").style.display = "none";
+  document.getElementById("app").style.display = "block";
+  document.getElementById("adminEmail").textContent = user.email;
+  loadReports();
+  setInterval(loadReports, 30000); // auto-refresh every 30s
+}
+
+// ---------- Load + render ----------
+async function loadReports() {
+  const res = await fetch("/reports");
+  const data = await res.json();
+  reports = data.reports || [];
+  renderStats();
+  renderTable();
+  renderMap();
+}
+
+function renderStats() {
+  document.getElementById("statTotal").textContent = reports.length;
+  document.getElementById("statOpen").textContent =
+    reports.filter(r => !["resolved", "dismissed", "completed", "closed"].includes(r.status)).length;
+  document.getElementById("statCritical").textContent =
+    reports.filter(r => {
+      const s = severityLabel(escalatedScore(r));
+      return s === "CRITICAL" || s === "HIGH";
+    }).length;
+  document.getElementById("statResolved").textContent =
+    reports.filter(r => ["resolved", "completed", "closed"].includes(r.status)).length;
+}
+
+function renderTable() {
+  const tbody = document.getElementById("tbody");
+  document.getElementById("tableCount").textContent = `(${reports.length})`;
+
+  // sort most severe first
+  const sorted = [...reports].sort((a, b) => escalatedScore(b) - escalatedScore(a));
+
+  tbody.innerHTML = sorted.map(r => {
+    const effScore = escalatedScore(r);
+    const label = severityLabel(effScore);
+    const hasDamage = r.damage_class === "pothole" || r.damage_class === "crack";
+    const place = r.place_name || `${r.latitude?.toFixed(5)}, ${r.longitude?.toFixed(5)}`;
+    const reporter = r.reporter_email || "—";
+
+    const imgCells = hasDamage
+      ? `
+        <div class="thumbs">
+          <div>
+            <img class="thumb" src="${r.photo_url || ''}" onclick="event.stopPropagation();openModal('${r.id}', 'original')" title="Original">
+          </div>
+          <div>
+            <img class="thumb" src="${r.annotated_url || ''}" onclick="event.stopPropagation();openModal('${r.id}', 'predicted')" title="Predicted">
+          </div>
+        </div>`
+      : `<img class="thumb" src="${r.photo_url || ''}" onclick="event.stopPropagation();openModal('${r.id}', 'original')" title="Original">`;
+
+    const badgeClass = hasDamage ? label : "MANUAL";
+    const badgeText = hasDamage ? label : "MANUAL";
+
+    const isResolved = r.status === "resolved";
+    const isDismissed = r.status === "dismissed";
+    const isClosed = isResolved || isDismissed;
+
+    const statusPill = `<span class="status-pill ${isResolved ? "status-resolved" : isDismissed ? "status-dismissed" : ""}">${r.status || "reported"}</span>`;
+
+    const actionBtns = isClosed
+      ? `<span style="color:var(--muted);font-size:11px">${isResolved ? "Done" : "Dismissed"}</span>`
+      : `<div class="actions">
+           <button class="act-btn act-resolve" onclick="setStatus('${r.id}','resolved')">Resolved</button>
+           <button class="act-btn act-dismiss" onclick="setStatus('${r.id}','dismissed')">Dismiss</button>
+         </div>`;
+
+    return `
+      <tr>
+        <td class="place">
+          ${escapeHtml(place)}
+          <small>${r.latitude?.toFixed(4)}, ${r.longitude?.toFixed(4)}</small>
+        </td>
+        <td>${escapeHtml(reporter)}</td>
+        <td>${imgCells}</td>
+        <td class="damage-pct">${hasDamage ? (r.severity_score ?? 0) + "%" : "—"}</td>
+        <td><span class="badge ${badgeClass}">${badgeText}</span></td>
+        <td class="reports-n">${r.report_count ?? 1}</td>
+        <td>${statusPill}</td>
+        <td>${actionBtns}</td>
+      </tr>`;
+  }).join("");
+}
+
+function renderMap() {
+  markersLayer.clearLayers();
+  reports.forEach(r => {
+    if (r.latitude == null || r.longitude == null) return;
+    const effScore = escalatedScore(r);
+    const label = severityLabel(effScore);
+    const hasDamage = r.damage_class === "pothole" || r.damage_class === "crack";
+    const color = hasDamage ? SEV_COLOR[label] : "#94a3b8";
+
+    L.circleMarker([r.latitude, r.longitude], {
+      radius: Math.min(6 + (r.report_count || 1) * 2, 20),
+      color: color,
+      fillColor: color,
+      fillOpacity: 0.75,
+      weight: 1,
+    })
+    .addTo(markersLayer)
+    .bindPopup(`
+      <b>${hasDamage ? label : "Manual inspection"}</b><br>
+      ${escapeHtml(r.place_name || "Unknown location")}<br>
+      Damage: ${hasDamage ? (r.severity_score ?? 0) : "—"}% · Reports: ${r.report_count ?? 1}
+    `);
+  });
+
+  // fit to markers
+  const pts = reports.filter(r => r.latitude != null);
+  if (pts.length) {
+    const bounds = L.latLngBounds(pts.map(p => [p.latitude, p.longitude]));
+    map.fitBounds(bounds, { padding: [30, 30], maxZoom: 16 });
+  }
+}
+
+// ---------- Admin actions: resolve / dismiss ----------
+async function setStatus(id, newStatus) {
+  const r = reports.find(x => x.id === id);
+  if (!r) return;
+
+  const verb = newStatus === "resolved" ? "Resolve" : "Dismiss";
+  const msg = prompt(
+    `${verb} this report?\n\nOptional message to the citizen (leave blank for none):`,
+    newStatus === "resolved" ? "Road damage has been repaired. Thank you for reporting!" : ""
+  );
+
+  if (msg === null) return; // cancelled
+
+  const res = await fetch(`/reports/${id}/status`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      status: newStatus,
+      admin_message: msg.trim() || null,
+    }),
+  });
+
+  if (!res.ok) {
+    alert("Failed to update status.");
+    return;
+  }
+
+  loadReports(); // refresh the table
+}
+
+// ---------- Fullscreen modal ----------
+function openModal(id, which) {
+  const r = reports.find(x => x.id === id);
+  if (!r) return;
+  const hasDamage = r.damage_class === "pothole" || r.damage_class === "crack";
+
+  document.getElementById("modalMeta").textContent =
+    (r.place_name || `${r.latitude}, ${r.longitude}`) + " — " + (r.reporter_email || "");
+  document.getElementById("modalOriginal").src = r.photo_url || "";
+
+  if (hasDamage && r.annotated_url) {
+    document.getElementById("modalPredFig").style.display = "block";
+    document.getElementById("modalPredicted").src = r.annotated_url;
+  } else {
+    document.getElementById("modalPredFig").style.display = "none";
+  }
+
+  document.getElementById("modal").classList.add("open");
+}
+
+function closeModal() {
+  document.getElementById("modal").classList.remove("open");
+}
+
+function escapeHtml(s) {
+  if (!s) return "";
+  return String(s).replace(/[&<>"']/g, c => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  }[c]));
+}
+
+init();
+</script>
+</body>
+</html>

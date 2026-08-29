@@ -1,0 +1,13 @@
+# ROADGUARD model training dependencies
+# Install order matters: torch first (with CUDA 12.8 index), then ultralytics.
+
+# 1. Install PyTorch with GPU support manually (do NOT use this file for torch):
+#    pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
+#
+# 2. Then install the rest:
+#    pip install -r requirements.txt
+
+ultralytics>=8.3.0
+opencv-python
+numpy
+pillow
